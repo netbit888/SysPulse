@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+*.miora
+syspulse_shot.png
+syspulse_final.png
+*.lnk

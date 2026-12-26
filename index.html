@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>系统运行逻辑与性能瓶颈面板</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #151b23;
+    --panel2: #1b222c;
+    --border: #2a3441;
+    --text: #e6edf3;
+    --muted: #8b98a9;
+    --accent: #58a6ff;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --bad: #f85149;
+    --bar: #263241;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1380px; margin: 0 auto; padding: 18px 22px 40px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: .3px; }
+  .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: var(--panel2); }
+  .badge.live { color: var(--ok); border-color: #1f4d2b; }
+  .badge.readonly { color: var(--accent); border-color: #1f3a5c; }
+  .spacer { flex: 1; }
+  .ts { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 12px; }
+  button:hover { border-color: var(--accent); }
+  button.active { background: #1d3b5c; border-color: var(--accent); color: #cfe6ff; }
+  .sysbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+  .chip b { color: var(--text); font-weight: 550; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card h2 small { color: var(--muted); font-weight: 400; font-size: 11px; }
+  .section { margin-bottom: 16px; }
+  .flowsvg { width: 100%; height: auto; display: block; }
+  .nodebox { fill: var(--panel2); stroke: var(--border); stroke-width: 1.5; }
+  .nodebox.hot { stroke: var(--bad); stroke-width: 2.4; }
+  .nodebox.mid { stroke: var(--warn); stroke-width: 2; }
+  .link { stroke: #3a4a5e; stroke-width: 2.5; fill: none; }
+  .link.hot { stroke: var(--bad); stroke-width: 4; }
+  .link.mid { stroke: var(--warn); stroke-width: 3.5; }
+  .ntitle { fill: var(--muted); font-size: 12px; }
+  .nval { fill: var(--text); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .nsub { fill: var(--muted); font-size: 11px; }
+  .ltxt { fill: #9fb3c8; font-size: 11px; }
+  .bottleneck { fill: var(--bad); font-size: 10px; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .metric { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .metric .label { color: var(--muted); font-size: 12px; }
+  .metric .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metric .val.ok { color: var(--ok); } .metric .val.mid { color: var(--warn); } .metric .val.hot { color: var(--bad); }
+  .bar { height: 6px; background: var(--bar); border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .35s; }
+  .bar > i.mid { background: var(--warn); } .bar > i.hot { background: var(--bad); } .bar > i.ok { background: var(--ok); }
+  .sublines { font-size: 11px; color: var(--muted); display: grid; gap: 3px; }
+  .sublines b { color: var(--text); font-weight: 550; }
+  .spark { width: 100%; height: 34px; margin-top: 8px; display: block; }
+  .coregrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 8px; }
+  .core { background: var(--bar); border-radius: 3px; height: 26px; position: relative; overflow: hidden; }
+  .core > i { position: absolute; bottom: 0; left: 0; right: 0; background: var(--accent); }
+  .core > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #cbd5e1; }
+  .core.hot > i { background: var(--bad); } .core.mid > i { background: var(--warn); }
+  .diag { display: grid; gap: 8px; }
+  .diagitem { border-left: 3px solid var(--ok); background: var(--panel2); padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: 12.5px; }
+  .diagitem.mid { border-left-color: var(--warn); } .diagitem.hot { border-left-color: var(--bad); }
+  .diagitem b { display: block; margin-bottom: 2px; font-size: 13px; }
+  .diagitem span { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  th { color: var(--muted); font-weight: 550; position: sticky; top: 0; background: var(--panel); }
+  td.num, th.num { text-align: right; }
+  .scroll { max-height: 330px; overflow: auto; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .toolbar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 8px; }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #3b2b12; color: var(--warn); margin-left: 6px; }
+  .err { color: var(--bad); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>系统运行逻辑与性能瓶颈面板</h1>
+    <span class="badge live" id="live">● 采集中</span>
+    <span class="badge readonly">只读 · 127.0.0.1</span>
+    <span class="spacer"></span>
+    <span class="ts" id="ts">等待首个快照…</span>
+    <button id="refresh">立即刷新</button>
+  </header>
+
+  <div class="sysbar" id="sysbar"></div>
+
+  <div class="section card">
+    <h2>系统数据流 · 运行逻辑总览 <small>实时负载着色：绿=正常 / 黄=偏高 / 红=瓶颈</small></h2>
+    <svg class="flowsvg" viewBox="0 0 980 258" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#3a4a5e"/>
+        </marker>
+      </defs>
+      <!-- links -->
+      <path id="l_net" class="link" d="M160 128 L215 128" marker-end="url(#arrow)"/>
+      <text id="t_net" class="ltxt" x="187" y="116" text-anchor="middle">--</text>
+      <path id="l_mem" class="link" d="M380 112 L435 72" marker-end="url(#arrow)"/>
+      <text id="t_mem" class="ltxt" x="408" y="78" text-anchor="middle">数据/指令</text>
+      <path id="l_disk" class="link" d="M380 152 L435 198" marker-end="url(#arrow)"/>
+      <text id="t_disk" class="ltxt" x="408" y="196" text-anchor="middle">I/O</text>
+      <path id="l_gpu" class="link" d="M595 62 L655 62" marker-end="url(#arrow)"/>
+      <text id="t_gpu" class="ltxt" x="625" y="50" text-anchor="middle">共享显存</text>
+      <path id="l_out" class="link" d="M815 62 L860 128" marker-end="url(#arrow)"/>
+      <text id="t_out" class="ltxt" x="856" y="72" text-anchor="middle">渲染帧</text>
+
+      <!-- network / input -->
+      <rect id="n_net" class="nodebox" x="20" y="88" width="140" height="80" rx="8"/>
+      <text class="ntitle" x="34" y="108">网络 / 输入</text>
+      <text class="nval" id="v_net" x="34" y="136">--</text>
+      <text class="nsub" id="s_net" x="34" y="156">MB/s</text>
+
+      <!-- CPU -->
+      <rect id="n_cpu" class="nodebox" x="220" y="82" width="160" height="96" rx="8"/>
+      <text class="ntitle" x="234" y="102">CPU · 调度与运算</text>
+      <text class="nval" id="v_cpu" x="234" y="132">--</text>
+      <text class="nsub" id="s_cpu" x="234" y="152">12 逻辑线程</text>
+      <text class="bottleneck" id="b_cpu" x="234" y="170"></text>
+
+      <!-- RAM -->
+      <rect id="n_ram" class="nodebox" x="440" y="18" width="155" height="90" rx="8"/>
+      <text class="ntitle" x="454" y="38">内存 RAM · 数据中转</text>
+      <text class="nval" id="v_ram" x="454" y="68">--</text>
+      <text class="nsub" id="s_ram" x="454" y="88">核显共享此内存</text>
+      <text class="bottleneck" id="b_ram" x="454" y="104"></text>
+
+      <!-- SSD -->
+      <rect id="n_disk" class="nodebox" x="440" y="165" width="155" height="82" rx="8"/>
+      <text class="ntitle" x="454" y="185">SSD · 持久化 I/O</text>
+      <text class="nval" id="v_disk" x="454" y="213">--</text>
+      <text class="nsub" id="s_disk" x="454" y="233">读 / 写 MB/s</text>
+      <text class="bottleneck" id="b_disk" x="454" y="246"></text>
+
+      <!-- GPU -->
+      <rect id="n_gpu" class="nodebox" x="660" y="18" width="155" height="90" rx="8"/>
+      <text class="ntitle" x="674" y="38">GPU · 并行渲染</text>
+      <text class="nval" id="v_gpu" x="674" y="68">--</text>
+      <text class="nsub" id="s_gpu" x="674" y="88">3D 引擎</text>
+      <text class="bottleneck" id="b_gpu" x="674" y="104"></text>
+
+      <!-- Display -->
+      <rect id="n_out" class="nodebox" x="860" y="88" width="100" height="80" rx="8"/>
+      <text class="ntitle" x="874" y="108">显示器</text>
+      <text class="nval" id="v_out" x="874" y="138" style="font-size:16px">--</text>
+      <text class="nsub" x="874" y="156">帧输出</text>
+    </svg>
+    <div class="hint">读图顺序：游戏逻辑由 <b>CPU</b> 调度（单核性能决定帧下限），数据暂存在 <b>内存</b>（核显从这里划走显存），场景交给 <b>GPU</b> 并行渲染后输出到屏幕；<b>SSD</b> 负责加载贴图与资源，<b>网络</b> 负责联机数据。任何一环持续满载都会拖慢整条链路。</div>
+  </div>
+
+  <div class="section grid" id="cards">
+    <div class="card">
+      <h2>处理器 CPU <small>总利用率</small></h2>
+      <div class="metric"><span class="label">全部逻辑核</span><span class="val" id="m_cpu">--</span></div>
+      <div class="bar"><i id="mb_cpu"></i></div>
+      <div class="sublines" id="cpu_sub"></div>
+      <div class="coregrid" id="coregrid"></div>
+    </div>
+    <div class="card">
+      <h2>内存 Memory <small>含核显共享</small></h2>
+      <div class="metric"><span class="label">物理内存占用</span><span class="val" id="m_mem">--</span></div>
+      <div class="bar"><i id="mb_mem"></i></div>
+      <div class="sublines" id="mem_sub"></div>
+      <svg class="spark" id="sp_mem" viewBox="0 0 240 34" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card">
+      <h2>图形 GPU <small>按引擎类型</small></h2>
+      <div class="metric"><span class="label">3D 渲染引擎</span><span class="val" id="m_gpu">--</span></div>
+      <div class="bar"><i id="mb_gpu"></i></div>
+      <div class="sublines" id="gpu_sub"></div>
+      <svg class="spark" id="sp_gpu" viewBox="0 0 240 34" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card">
+      <h2>磁盘 Disk <small>SSD</small></h2>
+      <div class="metric"><span class="label">活动时间</span><span class="val" id="m_disk">--</span></div>
+      <div class="bar"><i id="mb_disk"></i></div>
+      <div class="sublines" id="disk_sub"></div>
+      <svg class="spark" id="sp_disk" viewBox="0 0 240 34" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card">
+      <h2>网络 Network <small>Wi-Fi</small></h2>
+      <div class="metric"><span class="label">下行 / 上行</span><span class="val" id="m_net" style="font-size:16px">--</span></div>
+      <div class="bar"><i id="mb_net"></i></div>
+      <div class="sublines" id="net_sub"></div>
+      <svg class="spark" id="sp_net" viewBox="0 0 240 34" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div class="section card">
+    <h2>瓶颈诊断 <small>基于当前快照 · 面向游戏 / 图形场景</small></h2>
+    <div class="diag" id="diag"></div>
+  </div>
+
+  <div class="section card">
+    <h2>进程占用 <small>实时 Top 40</small></h2>
+    <div class="toolbar">
+      <button class="active" data-sort="cpu">按 CPU</button>
+      <button data-sort="memMB">按内存</button>
+      <button data-sort="gpu">按 GPU</button>
+      <button data-sort="ioMBps">按 I/O</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>进程</th><th class="num">PID</th><th class="num">CPU %</th><th class="num">内存 MB</th><th class="num">GPU %</th><th class="num">I/O MB/s</th><th class="num">线程</th><th class="num">句柄</th></tr></thead>
+        <tbody id="procbody"></tbody>
+      </table>
+    </div>
+    <div class="hint">CPU % 为占全部逻辑核的比例（100% = 占满一个逻辑核 × 逻辑核数）。名称后的 #n 为同进程多实例。</div>
+  </div>
+
+  <div class="section two">
+    <div class="card">
+      <h2>启动项 <small id="startup_count"></small></h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>名称</th><th>命令</th></tr></thead>
+          <tbody id="startupbody"></tbody>
+        </table>
+      </div>
+      <div class="hint">仅展示，不自动禁用。游戏前优先排查常驻托盘、驱动管家、创作云同步等程序。</div>
+    </div>
+    <div class="card">
+      <h2>系统服务 <small id="svc_count"></small></h2>
+      <div class="sublines" id="svc_summary" style="margin-bottom:10px"></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>运行中的非系统核心服务</th><th>启动类型</th></tr></thead>
+          <tbody id="svcbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let sortKey = 'cpu';
+let lastData = null;
+let lastPayload = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cls = p => p >= 85 ? 'hot' : p >= 65 ? 'mid' : 'ok';
+const fmtUptime = s => { const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return h + '小时' + m + '分'; };
+
+function spark(el, values, maxVal, color) {
+  if (!values || !values.length) { el.innerHTML = ''; return; }
+  const n = values.length;
+  const pts = values.map((v, i) => {
+    const x = (i / Math.max(1, n - 1)) * 240;
+    const y = 32 - Math.min(1, v / maxVal) * 28;
+    return x.toFixed(1) + ',' + y.toFixed(1);
+  }).join(' ');
+  el.innerHTML = '<polyline fill="none" stroke="' + color + '" stroke-width="1.6" points="' + pts + '"/>';
+}
+
+function setBar(valId, barId, pct, text) {
+  const v = $(valId), b = $(barId);
+  v.textContent = text || (pct + '%');
+  v.className = 'val ' + cls(pct);
+  b.className = cls(pct);
+  b.style.width = Math.min(100, Math.max(0, pct)) + '%';
+}
+
+function nodeState(nodeId, barId, pct) {
+  const el = $(nodeId);
+  el.classList.remove('hot', 'mid');
+  if (pct >= 85) el.classList.add('hot');
+  else if (pct >= 65) el.classList.add('mid');
+  if (barId) $(barId).classList[pct >= 85 ? 'add' : 'remove']('hot');
+}
+
+function diagnose(d) {
+  const out = [];
+  const cpu = d.cpu.total;
+  const maxCore = Math.max(...d.cpu.cores.map(c => c.pct));
+  const ram = d.memory.usedPct;
+  const commit = d.memory.commitPct;
+  const gpu = d.gpu.total3D;
+  const disk = d.disks[0] || {};
+  const net = d.network[0] || {};
+  const netPct = net.bandwidthMBps ? ((net.rxMBps + net.txMBps) / net.bandwidthMBps) * 100 : 0;
+
+  if (gpu >= 85) out.push(['hot','GPU 渲染瓶颈','3D 引擎 ' + gpu + '%，画面Compute已满载。优先降分辨率或画质档位；这台机器是 Ryzen 5 5500U 核显，2560×1600 对共享显存带宽压力明显，降到 1920×1080 往往收益最大。']);
+  if (maxCore >= 90 && cpu < 65) out.push(['hot','CPU 单核瓶颈','最高单核 ' + maxCore + '% 但总占用仅 ' + cpu + '%。游戏主线程、物理与 draw call 通常吃单核，属于典型"单核跑满、多核闲着"，关后台、降低绘制调用比加线程更有效。']);
+  else if (cpu >= 85) out.push(['hot','CPU 全核瓶颈','总占用 ' + cpu + '%，多核同时吃紧。检查是否有编译、索引、杀毒或直播编码在抢 CPU。']);
+  if (ram >= 85 || commit >= 90) out.push(['hot','内存 / 提交压力','物理内存 ' + ram + '%，提交率 ' + commit + '%。核显从内存划显存，一旦触发页面交换，帧率会剧烈抖动。']);
+  if ((disk.activePct || 0) >= 90 || (disk.queue || 0) >= 3) out.push(['mid','磁盘 I/O 等待','活动时间 ' + disk.activePct + '%，队列 ' + disk.queue + '。首次加载贴图慢属正常；若游戏中持续高队列，考虑后台下载/索引或把游戏移到 SSD。']);
+  if (netPct >= 70) out.push(['mid','网络吞吐偏高','当前占协商带宽 ' + netPct.toFixed(0) + '%。联机或推流时留意丢包与抖动。']);
+
+  if (!out.length) {
+    out.push(['ok','当前无显著瓶颈','CPU ' + cpu + '% / 内存 ' + ram + '% / GPU 3D ' + gpu + '% / 磁盘 ' + (disk.activePct || 0) + '%，系统处于空闲或轻载。打开游戏后再观察这张面板，看哪一项先顶到 85% 以上。']);
+    out.push(['mid','这台机器的结构性约束','Radeon 核显没有独立显存，与 CPU 共享 16GB 内存；6核12线程 + 2560×1600 分辨率下，游戏上限主要由核显算力和内存带宽决定，不是靠关几个服务能解决的。']);
+  }
+  $('diag').innerHTML = out.map(([lv, title, desc]) =>
+    '<div class="diagitem ' + lv + '"><b>' + esc(title) + '</b><span>' + esc(desc) + '</span></div>').join('');
+}
+
+function render(payload) {
+  const d = payload.snapshot;
+  if (!d) return;
+  lastData = d;
+  lastPayload = payload;
+  $('live').textContent = payload.error ? '● 采集异常' : '● 实时';
+  $('live').style.color = payload.error ? 'var(--bad)' : 'var(--ok)';
+  $('ts').textContent = '快照 ' + d.ts + ' · 刷新周期 ' + payload.interval + 's';
+
+  $('sysbar').innerHTML = [
+    ['系统', d.os + ' (' + d.version + ')'],
+    ['CPU', d.cpuName.trim() + ' · ' + d.cpuCores + 'C/' + d.cpuThreads + 'T'],
+    ['GPU', d.gpuName + ' · 驱动 ' + d.gpuDriver],
+    ['内存', (d.memory.totalMB/1024).toFixed(1) + ' GB'],
+    ['磁盘', (d.disks[0] ? d.disks[0].sizeGB + ' GB ' + d.disks[0].mediaType : '未知')],
+    ['分辨率', d.resolution],
+    ['电源计划', d.powerPlan],
+    ['运行时长', fmtUptime(d.uptimeSec)]
+  ].map(([k,v]) => '<span class="chip">' + esc(k) + ' <b>' + esc(v) + '</b></span>').join('');
+
+  const disk = d.disks[0] || {};
+  const net = d.network[0] || {};
+  const netPct = net.bandwidthMBps ? ((net.rxMBps + net.txMBps) / net.bandwidthMBps) * 100 : 0;
+
+  // Flow diagram
+  $('v_cpu').textContent = d.cpu.total + '%';
+  $('s_cpu').textContent = d.cpuCores + 'C / ' + d.cpuThreads + 'T';
+  $('b_cpu').textContent = maxCoreLabel(d);
+  $('v_ram').textContent = d.memory.usedPct + '%';
+  $('s_ram').textContent = d.memory.usedMB + ' / ' + d.memory.totalMB + ' MB';
+  $('b_ram').textContent = d.memory.usedPct >= 85 ? '内存瓶颈' : '';
+  $('v_gpu').textContent = d.gpu.total3D + '%';
+  $('s_gpu').textContent = '3D 引擎 · 合计 ' + d.gpu.totalAll + '%';
+  $('b_gpu').textContent = d.gpu.total3D >= 85 ? 'GPU 瓶颈' : '';
+  $('v_disk').textContent = (disk.activePct || 0) + '%';
+  $('s_disk').textContent = (disk.readMBps || 0) + ' / ' + (disk.writeMBps || 0) + ' MB/s';
+  $('b_disk').textContent = (disk.activePct || 0) >= 90 ? 'I/O 瓶颈' : '';
+  $('v_net').textContent = ((net.rxMBps || 0) + (net.txMBps || 0)).toFixed(1);
+  $('s_net').textContent = '下行 ' + (net.rxMBps || 0) + ' / 上行 ' + (net.txMBps || 0);
+  $('v_out').textContent = d.resolution;
+  $('t_net').textContent = ((net.rxMBps || 0) + (net.txMBps || 0)).toFixed(1) + ' MB/s';
+  $('t_disk').textContent = ((disk.readMBps || 0) + (disk.writeMBps || 0)).toFixed(1) + ' MB/s';
+
+  nodeState('n_cpu', null, d.cpu.total);
+  nodeState('n_ram', null, d.memory.usedPct);
+  nodeState('n_gpu', null, d.gpu.total3D);
+  nodeState('n_disk', null, disk.activePct || 0);
+  nodeState('n_net', null, netPct);
+  $('l_gpu').setAttribute('class', 'link' + (d.gpu.total3D >= 85 ? ' hot' : d.gpu.total3D >= 65 ? ' mid' : ''));
+
+  // Metric cards
+  setBar('m_cpu', 'mb_cpu', d.cpu.total);
+  $('cpu_sub').innerHTML = '最高单核 <b>' + Math.max(...d.cpu.cores.map(c => c.pct)) + '%</b> · 线程数 <b>' + d.cpu.cores.length + '</b>';
+  $('coregrid').innerHTML = d.cpu.cores.map(c =>
+    '<div class="core ' + cls(c.pct) + '"><i style="height:' + Math.min(100, c.pct) + '%"></i><span>' + c.id + '</span></div>').join('');
+
+  setBar('m_mem', 'mb_mem', d.memory.usedPct);
+  $('mem_sub').innerHTML = '已用 <b>' + d.memory.usedMB + ' MB</b> / 空闲 <b>' + d.memory.freeMB + ' MB</b><br>提交率 <b>' + d.memory.commitPct + '%</b> (' + d.memory.commitMB + ' MB) · 页面换入/出 <b>' + d.memory.pageWrites + '/s</b>';
+
+  setBar('m_gpu', 'mb_gpu', d.gpu.total3D);
+  const eng = Object.entries(d.gpu.engines || {}).filter(([,v]) => v > 0).map(([k,v]) => k + ' ' + v + '%').join(' · ');
+  const procName = pid => { const p = d.processes.find(x => x.pid === pid); return p ? p.name : ('PID ' + pid); };
+  const topGpu = (d.gpu.topProcs || []).filter(p => p.pct > 0).slice(0,3).map(p => procName(p.pid) + ' ' + p.pct + '%').join(' / ');
+  $('gpu_sub').innerHTML = '引擎: <b>' + (eng || '空闲') + '</b>' + (topGpu ? '<br>占用进程: <b>' + esc(topGpu) + '</b>' : '');
+
+  setBar('m_disk', 'mb_disk', disk.activePct || 0);
+  $('disk_sub').innerHTML = '读 <b>' + (disk.readMBps || 0) + ' MB/s</b> · 写 <b>' + (disk.writeMBps || 0) + ' MB/s</b><br>队列 <b>' + (disk.queue || 0) + '</b> · 平均延迟 <b>' + (disk.latMs || 0) + ' ms</b>';
+
+  setBar('m_net', 'mb_net', netPct, (net.rxMBps || 0) + ' ↓ / ' + (net.txMBps || 0) + ' ↑ MB/s');
+  $('net_sub').innerHTML = '适配器 <b>' + esc(net.name || '无') + '</b><br>协商带宽 <b>' + (net.bandwidthMBps || 0) + ' MB/s</b> · 占比 <b>' + netPct.toFixed(1) + '%</b>';
+
+  const h = payload.history || [];
+  spark($('sp_mem'), h.map(x => x.mem), 100, '#58a6ff');
+  spark($('sp_gpu'), h.map(x => x.gpu3d), 100, '#d29922');
+  spark($('sp_disk'), h.map(x => x.disk), 100, '#3fb950');
+  spark($('sp_net'), h.map(x => x.netRx + x.netTx), Math.max(10, net.bandwidthMBps || 30), '#a371f7');
+
+  diagnose(d);
+
+  // Processes
+  const procs = [...d.processes].sort((a,b) => (b[sortKey] || 0) - (a[sortKey] || 0)).slice(0, 40);
+  const nameOf = pid => {
+    const p = d.processes.find(x => x.pid === pid);
+    return p ? p.name : ('PID ' + pid);
+  };
+  $('procbody').innerHTML = procs.map(p =>
+    '<tr><td>' + esc(p.name) + '</td><td class="num">' + p.pid + '</td><td class="num">' + p.cpu + '</td><td class="num">' + p.memMB + '</td><td class="num">' + p.gpu + '</td><td class="num">' + p.ioMBps + '</td><td class="num">' + p.threads + '</td><td class="num">' + p.handles + '</td></tr>'
+  ).join('');
+
+  // Startup & services
+  $('startup_count').textContent = d.startup.length + ' 项';
+  $('startupbody').innerHTML = d.startup.map(s =>
+    '<tr><td>' + esc(s.name) + (/(Steam|CCX|DrvMgr|ComputerZ|校园网)/i.test(s.name) ? '<span class="tag">可评估</span>' : '') + '</td><td style="color:var(--muted);word-break:break-all">' + esc(s.command) + '</td></tr>'
+  ).join('');
+
+  const sv = d.services;
+  $('svc_count').textContent = sv.total + ' 项';
+  $('svc_summary').innerHTML = '运行中 <b>' + sv.running + '</b> · 已停止 <b>' + sv.stopped + '</b> · 自动启动且运行中 <b>' + sv.autoRun + '</b>';
+  $('svcbody').innerHTML = sv.thirdParty.map(s =>
+    '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.startMode) + '</td></tr>'
+  ).join('');
+}
+
+function maxCoreLabel(d) {
+  const m = Math.max(...d.cpu.cores.map(c => c.pct));
+  return m >= 90 ? '单核瓶颈 ' + m + '%' : '';
+}
+
+async function load(refresh) {
+  try {
+    const r = await fetch(refresh ? '/api/refresh' : '/api/snapshot', { cache: 'no-store' });
+    const payload = await r.json();
+    render(payload);
+    if (payload.error) $('ts').textContent += ' | ' + payload.error.slice(0, 120);
+  } catch (e) {
+    $('live').textContent = '● 连接失败';
+    $('live').style.color = 'var(--bad)';
+  }
+}
+
+document.querySelectorAll('.toolbar button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.toolbar button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  sortKey = b.dataset.sort;
+  if (lastPayload) render(lastPayload);
+}));
+$('refresh').addEventListener('click', () => load(true));
+load(false);
+setInterval(() => load(false), 2000);
+</script>
+</body>
+</html>
