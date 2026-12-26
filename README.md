@@ -28,11 +28,15 @@ SysPulse 把 CPU、内存、GPU、磁盘、网络、进程、启动项与服务�
 
 ## 快速开始
 
-### 方式一：独立 exe（推荐）
+### 方式一：安装器（推荐）
 
-从 [Releases](https://github.com/netbit888/SysPulse/releases) 下载 `SysPulse.exe`（或便携包 `SysPulse-Portable-1.0.0.zip`），双击即可运行，无需安装 Python。
+从 [Releases](https://github.com/netbit888/SysPulse/releases) 下载 `SysPulse-Setup-1.0.0.exe` 双击安装。无需管理员权限，默认安装到 `%LOCALAPPDATA%\Programs\SysPulse`，自动创建开始菜单与桌面快捷方式，可在「设置 → 应用」中卸载。
 
-### 方式二：直接运行源码
+### 方式二：独立 exe / 便携包
+
+下载 `SysPulse.exe`（或 `SysPulse-Portable-1.0.0.zip`），双击即可运行，无需安装、无需 Python。
+
+### 方式三：直接运行源码
 
 ```powershell
 pythonw syspulse.py
@@ -40,7 +44,7 @@ pythonw syspulse.py
 
 用 `pythonw.exe` 启动无控制台黑框。若用 `python syspulse.py` 可看到调试输出。
 
-### 方式三：创建桌面快捷方式
+### 方式四：创建桌面快捷方式
 
 ```powershell
 python install_shortcut.py
@@ -88,8 +92,9 @@ system-monitor/
 ├─ syspulse.ico           多尺寸应用图标
 ├─ make_icon.py           纯标准库生成 PNG-in-ICO
 ├─ install_shortcut.py    ctypes IShellLinkW 创建桌面快捷方式
+├─ installer/             Inno Setup 6 安装脚本与简体中文语言包
 ├─ build/                 PyInstaller 构建中间产物
-├─ dist/                  SysPulse.exe 与便携 zip
+├─ dist/                  安装器、SysPulse.exe 与便携 zip
 └─ win_shot.py            PrintWindow 窗口截图验收工具
 ```
 
