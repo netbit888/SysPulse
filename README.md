@@ -28,7 +28,11 @@ SysPulse 把 CPU、内存、GPU、磁盘、网络、进程、启动项与服务�
 
 ## 快速开始
 
-### 方式一：直接运行源码
+### 方式一：独立 exe（推荐）
+
+从 [Releases](https://github.com/netbit888/SysPulse/releases) 下载 `SysPulse.exe`（或便携包 `SysPulse-Portable-1.0.0.zip`），双击即可运行，无需安装 Python。
+
+### 方式二：直接运行源码
 
 ```powershell
 pythonw syspulse.py
@@ -36,18 +40,18 @@ pythonw syspulse.py
 
 用 `pythonw.exe` 启动无控制台黑框。若用 `python syspulse.py` 可看到调试输出。
 
-### 方式二：创建桌面快捷方式
+### 方式三：创建桌面快捷方式
 
 ```powershell
 python install_shortcut.py
 ```
 
-在桌面创建「系统脉动 SysPulse.lnk」，图标为 `syspulse.ico`。
+若存在 `dist/SysPulse.exe` 则直接指向 exe，否则指向 `pythonw.exe + syspulse.py`，并在桌面创建「系统脉动 SysPulse.lnk」。
 
 ### 系统要求
 
 - Windows 10 / 11 64 位
-- 源码运行需要 Python 3.9+（仅标准库，无需 pip 安装任何包）
+- exe 版本无需 Python；源码运行需要 Python 3.9+（仅标准库，无需 pip 安装任何包）
 - 数据采集调用系统自带 PowerShell + WMI/CIM 性能计数器
 
 ---
@@ -84,6 +88,8 @@ system-monitor/
 ├─ syspulse.ico           多尺寸应用图标
 ├─ make_icon.py           纯标准库生成 PNG-in-ICO
 ├─ install_shortcut.py    ctypes IShellLinkW 创建桌面快捷方式
+├─ build/                 PyInstaller 构建中间产物
+├─ dist/                  SysPulse.exe 与便携 zip
 └─ win_shot.py            PrintWindow 窗口截图验收工具
 ```
 
@@ -93,9 +99,10 @@ system-monitor/
 
 - GPU 利用率来自 Windows GPU Engine 性能计数器，核显没有独立显存，不代表独立显卡占用
 - 采集依赖 PowerShell，每次快照约 0.5–2 秒，默认 2 秒刷新一次
-- 当前分发形式为「Python 源码 + 桌面快捷方式」；如需单文件 exe，可自行用 PyInstaller 打包：
+- 单文件 exe 由 PyInstaller 6.22.3 构建（`--onefile --windowed`），首次启动需解压约 1–2 秒；重新构建命令：
   ```powershell
-  pyinstaller --noconfirm --clean --windowed --name SysPulse --icon syspulse.ico syspulse.py
+  pyinstaller --noconfirm --clean --windowed --onefile --name SysPulse --icon syspulse.ico ^
+    --add-data "collect.ps1;." --add-data "index.html;." --add-data "syspulse.ico;." syspulse.py
   ```
 - 仅支持 Windows 桌面环境
 

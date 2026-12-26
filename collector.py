@@ -2,13 +2,14 @@
 """SysPulse 数据采集与诊断层（纯标准库，复用 collect.ps1）。"""
 import json
 import os
+import sys
 import subprocess
 import threading
 import time
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 PS_SCRIPT = os.path.join(BASE, "collect.ps1")
 INDEX_HTML = os.path.join(BASE, "index.html")
 HISTORY_MAX = 90

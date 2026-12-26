@@ -2,6 +2,9 @@ __pycache__/
 *.pyc
 *.pyo
 *.miora
+build/
+dist/
 syspulse_shot.png
 syspulse_final.png
+exe_test*.png
 *.lnk

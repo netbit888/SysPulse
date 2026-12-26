@@ -155,7 +155,8 @@ CLASS_NAME = "SysPulseDesktopWindow"
 MUTEX_NAME = "SysPulse_SingleInstance_Mutex"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APP_TITLE = "系统脉动 SysPulse"
-ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "syspulse.ico")
+BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+ICON_PATH = os.path.join(BASE_DIR, "syspulse.ico")
 
 NULL_BRUSH = 5
 TRANSPARENT = 1
@@ -222,7 +223,7 @@ def set_autostart(enable):
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
             if enable:
                 exe = sys.executable
-                if exe.lower().endswith("pythonw.exe") or exe.lower().endswith("syspulse.exe"):
+                if exe.lower().endswith(("pythonw.exe", "syspulse.exe")):
                     cmd = '"%s" "%s"' % (exe, os.path.abspath(__file__))
                 else:
                     pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")

@@ -8,9 +8,11 @@ import uuid
 BASE = os.path.dirname(os.path.abspath(__file__))
 ICON = os.path.join(BASE, "syspulse.ico")
 SCRIPT = os.path.join(BASE, "syspulse.py")
+EXE = os.path.join(BASE, "dist", "SysPulse.exe")
 PYTHONW = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
 if not os.path.exists(PYTHONW):
     PYTHONW = sys.executable
+USE_EXE = os.path.exists(EXE)
 DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
 LINK = os.path.join(DESKTOP, "系统脉动 SysPulse.lnk")
 
@@ -49,11 +51,17 @@ def main():
     if hr != 0 or not sl:
         raise RuntimeError("CoCreateInstance failed: 0x%08x" % (hr & 0xFFFFFFFF))
     try:
-        vtbl_call(sl, 20, ctypes.c_long, ctypes.c_wchar_p)(sl, PYTHONW)
-        vtbl_call(sl, 11, ctypes.c_long, ctypes.c_wchar_p)(sl, '"%s"' % SCRIPT)
-        vtbl_call(sl, 9, ctypes.c_long, ctypes.c_wchar_p)(sl, BASE)
+        if USE_EXE:
+            vtbl_call(sl, 20, ctypes.c_long, ctypes.c_wchar_p)(sl, EXE)
+            vtbl_call(sl, 11, ctypes.c_long, ctypes.c_wchar_p)(sl, "")
+            vtbl_call(sl, 9, ctypes.c_long, ctypes.c_wchar_p)(sl, os.path.dirname(EXE))
+            vtbl_call(sl, 17, ctypes.c_long, ctypes.c_wchar_p, ctypes.c_int)(sl, EXE, 0)
+        else:
+            vtbl_call(sl, 20, ctypes.c_long, ctypes.c_wchar_p)(sl, PYTHONW)
+            vtbl_call(sl, 11, ctypes.c_long, ctypes.c_wchar_p)(sl, '"%s"' % SCRIPT)
+            vtbl_call(sl, 9, ctypes.c_long, ctypes.c_wchar_p)(sl, BASE)
+            vtbl_call(sl, 17, ctypes.c_long, ctypes.c_wchar_p, ctypes.c_int)(sl, ICON, 0)
         vtbl_call(sl, 7, ctypes.c_long, ctypes.c_wchar_p)(sl, "系统脉动 SysPulse - 实时系统性能与瓶颈监控（只读）")
-        vtbl_call(sl, 17, ctypes.c_long, ctypes.c_wchar_p, ctypes.c_int)(sl, ICON, 0)
 
         pf = P()
         hr = vtbl_call(sl, 0, ctypes.c_long, ctypes.POINTER(GUID), ctypes.POINTER(P))(sl, ctypes.byref(IID_IPersistFile), ctypes.byref(pf))
@@ -69,7 +77,7 @@ def main():
         vtbl_call(sl, 2, ctypes.c_uint32)(sl)
         ole32.CoUninitialize()
     print("shortcut:", LINK, os.path.getsize(LINK), "bytes")
-    print("target:", PYTHONW, '"%s"' % SCRIPT)
+    print("target:", EXE if USE_EXE else (PYTHONW + ' "' + SCRIPT + '"'))
 
 
 if __name__ == "__main__":
